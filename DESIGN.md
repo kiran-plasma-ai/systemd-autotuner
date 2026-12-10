@@ -8,9 +8,10 @@ systemd 262.2 with a 7.3 kernel on cgroup v2.
 
 A desktop running local LLM agents needs static priorities first. Cgroup v2
 CPU weights, cpuset masks, and memory high/max limits solve the steady-state
-problem with zero background code. A controller is only needed for decisions
-that static units cannot express, such as choosing which idle process to
-freeze under sudden memory pressure.
+problem with zero background code. The design stops there: every shipped
+knob is declared in a unit, and the one dynamic conflict units cannot express
+— a game needing VRAM that an LLM is holding — is a flag transition, not a
+control loop.
 
 The reference layout separates four classes of work:
 
@@ -23,6 +24,33 @@ The reference layout separates four classes of work:
 | `development.slice` | 150 | 0-3 6-9 | `MemoryHigh=12G` |
 | `background.slice` | 100 | 0-3 6-9 | `MemoryHigh=4G` (D-Bus, portals, keyring) |
 | `maintenance.slice` | 25 | 0 | `MemoryHigh=2G`, `MemoryMax=3G` (indexers, backups) |
+
+## Why there is no dynamic governor
+
+An earlier draft proposed a rootless watcher that would step `memory.high`
+down under pressure, issue bounded `memory.reclaim`, and freeze the greediest
+non-essential scope as a last resort. It is not shipped, for three reasons
+measured on the reference host:
+
+- **Static caps already throttle instead of killing.** An agent slice
+  recorded 246,044 `memory.high` events against a single `oom_kill` and zero
+  `max` events. Stepping `memory.high` lower while pressure is elevated adds
+  throttling; it does not prevent kills that `MemoryMax` did not already
+  cause.
+- **The per-scope CPU lever does not exist in the shipped topology.**
+  `gg.slice` holds the tmux server's own processes, so `cpu` cannot be
+  enabled in its `cgroup.subtree_control`; child `tmux-spawn-*.scope` units
+  expose only `memory pids` and have no `cpu.weight`. Per-pane weights would
+  require restructuring the slice tree first.
+- **Freeze/reclaim is the riskiest code for the least demonstrated gain.**
+  Correct freeze needs a write-ahead journal, crash recovery, and eligibility
+  checks (GPU file descriptors, active sockets) to avoid freezing work that
+  is merely waiting. `systemd-oomd` is the supported path for
+  pressure-driven action when a host actually needs it.
+
+Observe before adding machinery: `scripts/status.sh` prints each slice's
+`high`/`oom_kill` counters. Only repeated `oom_kill` growth, or interactive
+stalls that correlate with `memory.high` churn, justifies revisiting this.
 
 ## Parent weights beat child weights
 
@@ -88,6 +116,10 @@ names, though the shipped unit relies on the explicit flag.
   directives in `[Slice]` print `Unknown key ... ignoring` to stderr yet
   return exit 0. Missing `ExecStart=` binaries return exit 1. The verifier
   checks stderr and isolates `XDG_CONFIG_HOME` from the caller's live units.
+  A drop-in only loads when its base unit exists, so verifying just the
+  shipped files silently skips `*.d` overrides whose base (D-Bus, portals, a
+  compositor unit) lives elsewhere. `scripts/verify-units.sh` synthesizes a
+  minimal base per drop-in directory instead.
 - **`[Service]`-only keys in `[Slice]`:** `OOMScoreAdjust=`,
   `CPUSchedulingPolicy=`, `CPUSchedulingPriority=`, `Nice=`, `LimitMEMLOCK=`,
   and `LimitNOFILE=` do nothing in a `[Slice]`. Move them into member
@@ -109,6 +141,12 @@ names, though the shipped unit relies on the explicit flag.
   `file` and `slab_reclaimable`. One desktop `background.slice` held 2.38 GB
   of dentry/inode slab with only 27 MB of process heap; capping it lower
   would have stalled D-Bus and desktop portals.
+- **Installed copies drift silently:** a hand edit, or copying only the
+  top-level units and skipping a `*.d` override, leaves the live unit
+  different from the repo while everything still "works". `install.sh <role>
+  --check` renders the expected file (including `@GAMING_FLAG_*@`
+  substitution), compares it with what is installed, and exits 1 on any
+  difference.
 
 ## Optional root-only IRQ steering
 

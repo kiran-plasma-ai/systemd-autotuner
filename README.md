@@ -6,7 +6,11 @@ graphical desktop and local LLM agents at the same time.
 Static user-systemd slices handle CPU, memory, and I/O priorities. An inotify
 `.path` unit stops the LLM servers when the desktop user starts a game, then
 restores only the services that were running before. Nothing runs as root,
-and there is no resident watcher daemon.
+and nothing polls: there is no resident watcher daemon. A dynamic
+memory/CPU governor is intentionally absent — `MemoryHigh` already throttles
+instead of killing, and the gaming guard covers the one conflict that cannot
+be expressed statically (VRAM). See `DESIGN.md` for the measurements behind
+that decision.
 
 ## What problem this solves
 
@@ -47,8 +51,9 @@ The shipped CPU masks target a 6-core / 12-thread AMD Zen 3 CPU and a
 | `units/desktop/` | Desktop user | IRQ-aligned slices, parent `app.slice` weights, gaming flag hooks |
 | `units/agent/` | Agent user | LLM/media slices, CPU masks, `llm-gaming-guard.path` + oneshot handler |
 | `examples/` | Optional | Sanitized RustingStrata, ComfyUI, and gamescope unit examples |
-| `scripts/install.sh` | Both users | Rootless installer with backups, `--dry-run`, and `--uninstall` |
+| `scripts/install.sh` | Both users | Rootless installer with backups, `--dry-run`, `--check`, and `--uninstall` |
 | `scripts/verify-units.sh` | Either user | Strict `systemd-analyze verify` check that fails on hidden warnings |
+| `scripts/status.sh` | Either user | Read-only snapshot: PSI, RAM/swap, VRAM, guard flag, slice limits and events |
 
 ## Install
 
@@ -120,7 +125,33 @@ Run the strict unit check before copying or after editing:
 
 `systemd-analyze --user verify` exits 0 even when it prints
 `Unknown key ... ignoring`. The script isolates `XDG_CONFIG_HOME` and fails
-on any directive warning on stderr.
+on any directive warning on stderr. It verifies every unit type shipped here
+(slices, services, paths, targets, timers) and loads each `*.d/*.conf`
+drop-in through a synthetic base unit, so a bad override is caught even when
+its base unit (D-Bus, portals, a compositor) is not part of this repo.
+
+After installing, check that the files on disk still match this repo:
+
+```sh
+./scripts/install.sh agent --check --flag-file "$FLAG_FILE"
+./scripts/install.sh desktop --check
+```
+
+`--check` writes nothing and exits 1 when a unit is missing or differs, which
+catches half-applied edits and hand-tuned copies that never made it back into
+the repo.
+
+Inspect live state without touching it:
+
+```sh
+./scripts/status.sh
+```
+
+It prints memory PSI, available RAM and swap, VRAM, whether the gaming flag
+is set, and every top-level slice's weight, `MemoryHigh`/`MemoryMax`,
+`swap.max`, and `memory.events` counters. Rising `high_events` with a
+stable `oom_kill` is the expected throttle behavior; `oom_kill` growth is
+the signal to adjust limits.
 
 After installing, confirm the LLM moved into its slice:
 
@@ -159,8 +190,9 @@ systemctl --user is-active llm-gaming-guard.service # inactive (static)
 - No unit edits `/etc`, sysctls, or another user's live processes.
 - Negative `OOMScoreAdjust=` needs `CAP_SYS_RESOURCE`; user systemd ignores
   it silently. These units use positive scores or omit the setting.
-- The optional dynamic memory/CPU pressure governor described in the
-  research phase is not required for any of the behavior above.
+- There is no pressure governor and no autotuner daemon. The shipped
+  behavior is fully static plus the inotify gaming guard; `DESIGN.md`
+  explains why stepping `memory.high`, reclaim, or freeze was rejected.
 
 To remove the gaming-guard glue, run `./scripts/install.sh <role> --uninstall`
 as each user. Restore any `*.bak-autotuner` backups you want to keep, then

@@ -3,6 +3,10 @@
 # "Unknown key" warnings, so isolate XDG_CONFIG_HOME and fail on any
 # directive/section diagnostic on stderr. Substitutes template placeholders
 # into a temporary copy so shipped files stay unmodified.
+#
+# Drop-ins (*.d/*.conf) are verified against a synthetic base unit, so a bad
+# override cannot hide just because its base unit lives outside this repo.
+# Targets, timers, and sockets are verified too, not only slices/services.
 set -euo pipefail
 shopt -s nullglob
 
@@ -25,10 +29,37 @@ done
 status=0
 for role in desktop agent; do
     dir="$TMP/units/$role"
-    units=("$dir"/*.slice "$dir"/*.service "$dir"/*.path)
+    synth="$TMP/$role-synth"
+    mkdir -p "$synth"
+    units=("$dir"/*.slice "$dir"/*.service "$dir"/*.path \
+           "$dir"/*.target "$dir"/*.timer "$dir"/*.socket)
+    drops=0
+
+    # A drop-in only loads when its base unit exists. Synthesize a minimal
+    # base matching the unit suffix, then let SYSTEMD_UNIT_PATH resolve the
+    # real drop-in directory from the copied tree.
+    for d in "$dir"/*.d; do
+        [ -d "$d" ] || continue
+        unit=$(basename "$d" .d)
+        [ -e "$dir/$unit" ] && continue
+        [ -e "$synth/$unit" ] && continue
+        case "$unit" in
+            *.slice)   printf '[Slice]\n' > "$synth/$unit" ;;
+            *.service) printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' > "$synth/$unit" ;;
+            *.target)  printf '[Unit]\n' > "$synth/$unit" ;;
+            *.timer)   printf '[Timer]\n' > "$synth/$unit" ;;
+            *.path)    printf '[Path]\n' > "$synth/$unit" ;;
+            *.socket)  printf '[Socket]\n' > "$synth/$unit" ;;
+            *) continue ;;
+        esac
+        units+=("$synth/$unit")
+        drops=$((drops + $(find "$d" -maxdepth 1 -type f | wc -l)))
+    done
+
     err="$TMP/$role.err"
     rc=0
-    XDG_CONFIG_HOME="$TMP/xdg" SYSTEMD_UNIT_PATH="$dir:/usr/lib/systemd/user" \
+    XDG_CONFIG_HOME="$TMP/xdg" \
+        SYSTEMD_UNIT_PATH="$synth:$dir:/usr/lib/systemd/user" \
         systemd-analyze --user verify "${units[@]}" 2>"$err" || rc=$?
     if grep -v ' is not executable: ' "$err" | grep -q .; then
         echo "FAIL($role): unit directive/section errors:" >&2
@@ -41,7 +72,9 @@ for role in desktop agent; do
         status=1
         continue
     fi
-    echo "OK($role): ${#units[@]} units, 0 directive errors"
+    extra=""
+    [ "$drops" -gt 0 ] && extra=", $drops drop-ins"
+    echo "OK($role): ${#units[@]} units$extra, 0 directive errors"
 done
 
 exit "$status"

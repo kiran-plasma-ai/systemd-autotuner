@@ -10,15 +10,17 @@ FLAG_FILE=""
 GROUP=""
 DRY_RUN=0
 UNINSTALL=0
+CHECK=0
 
 usage() {
     cat <<'EOF'
 Usage:
-  install.sh desktop [--flag-file PATH] [--group SHARED_GROUP] [--dry-run] [--uninstall]
-  install.sh agent --flag-file PATH [--dry-run] [--uninstall]
+  install.sh desktop [--flag-file PATH] [--group SHARED_GROUP] [--dry-run] [--check] [--uninstall]
+  install.sh agent --flag-file PATH [--dry-run] [--check] [--uninstall]
 
 Run once as the desktop user (gaming-start/stop.target hooks) and once as
 the agent user (LLM slices + inotify gaming guard). Never uses sudo.
+--check compares installed files with this repo and exits 1 on drift.
 EOF
 }
 
@@ -28,6 +30,7 @@ while [ $# -gt 0 ]; do
         --flag-file) FLAG_FILE="${2:?missing path}"; shift 2 ;;
         --group) GROUP="${2:?missing group}"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
+        --check) CHECK=1; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -79,7 +82,64 @@ fi
 
 if [ "$ROLE" = "desktop" ]; then
     FLAG_FILE="${FLAG_FILE:-$DEFAULT_FLAG}"
-    FLAG_DIR=$(dirname "$FLAG_FILE")
+fi
+if [ -z "$FLAG_FILE" ]; then
+    echo "agent install requires --flag-file /path/to/desktop/.local/share/gaming-guard/active" >&2
+    exit 2
+fi
+FLAG_DIR=$(dirname "$FLAG_FILE")
+
+if [ "$CHECK" -eq 1 ]; then
+    drift=0
+    while IFS= read -r -d '' src; do
+        rel="${src#"$ROOT/units/$ROLE/"}"
+        dst="$UNIT_DIR/$rel"
+        if [ ! -e "$dst" ]; then
+            printf 'missing %s\n' "${dst#"$HOME"/}"
+            drift=1
+            continue
+        fi
+        if [ "$ROLE" = "agent" ]; then
+            cmp -s <(sed -e "s|@GAMING_FLAG_FILE@|$FLAG_FILE|g" \
+                         -e "s|@GAMING_FLAG_DIR@|$FLAG_DIR|g" "$src") "$dst" || {
+                printf 'drift   %s\n' "${dst#"$HOME"/}"
+                drift=1
+            }
+        elif ! cmp -s "$src" "$dst"; then
+            printf 'drift   %s\n' "${dst#"$HOME"/}"
+            drift=1
+        fi
+    done < <(find "$ROOT/units/$ROLE" -type f -print0)
+
+    if [ "$ROLE" = "agent" ]; then
+        if ! cmp -s "$ROOT/bin/llm-gaming-guard.sh" "$BIN_DIR/llm-gaming-guard.sh"; then
+            printf 'drift   %s\n' "${BIN_DIR#"$HOME"/}/llm-gaming-guard.sh"
+            drift=1
+        fi
+        flag_conf="$UNIT_DIR/llm-gaming-guard.service.d/flag.conf"
+        if [ ! -e "$flag_conf" ] || \
+           ! grep -qx "Environment=LLM_GUARD_FLAG_FILE=$FLAG_FILE" "$flag_conf"; then
+            printf 'drift   %s\n' "${flag_conf#"$HOME"/}"
+            drift=1
+        fi
+    elif [ "$FLAG_FILE" != "$DEFAULT_FLAG" ]; then
+        flag_conf="$UNIT_DIR/gaming-llm-guard.service.d/flag.conf"
+        if [ ! -e "$flag_conf" ] || \
+           ! grep -qx "Environment=GAMING_FLAG_FILE=$FLAG_FILE" "$flag_conf"; then
+            printf 'drift   %s\n' "${flag_conf#"$HOME"/}"
+            drift=1
+        fi
+    fi
+
+    if [ "$drift" -eq 1 ]; then
+        echo "drift detected; re-run without --check to update" >&2
+        exit 1
+    fi
+    echo "in sync: $UNIT_DIR"
+    exit 0
+fi
+
+if [ "$ROLE" = "desktop" ]; then
     while IFS= read -r -d '' src; do
         rel="${src#"$ROOT/units/desktop/"}"
         copy_unit "$src" "$UNIT_DIR/$rel"
@@ -110,11 +170,6 @@ if [ "$ROLE" = "desktop" ]; then
     fi
     echo "Next: run the agent installer as the LLM user with --flag-file '$FLAG_FILE'"
 else
-    if [ -z "$FLAG_FILE" ]; then
-        echo "agent install requires --flag-file /path/to/desktop/.local/share/gaming-guard/active" >&2
-        exit 2
-    fi
-    FLAG_DIR=$(dirname "$FLAG_FILE")
     if [ ! -d "$FLAG_DIR" ]; then
         echo "warning: $FLAG_DIR does not exist yet; install the desktop role first" >&2
     fi

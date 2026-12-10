@@ -1,6 +1,9 @@
 [Unit]
 Description=Example ComfyUI server isolated in ai-media.slice
 After=network.target
+# Adjust the %h paths below and make sure they exist; this unit fails to
+# start (rather than silently skipping) until ComfyUI and its venv are
+# installed. ai-media.slice is safe to install before then.
 
 [Service]
 Type=simple
