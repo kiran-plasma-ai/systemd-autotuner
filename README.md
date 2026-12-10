@@ -101,7 +101,7 @@ sequenceDiagram
     G->>N: start (Wants=)
     N->>N: write shared flag file
     P->>L: inotify wakes oneshot: stop active LLMs
-    Note over L: Game finishes; gaming-stop.target starts
+    Note over L: Game finishes, gaming-stop.target starts
     N->>N: remove flag file (PartOf= / Conflicts=)
     P->>L: inotify wakes oneshot: restore saved LLMs
 ```
