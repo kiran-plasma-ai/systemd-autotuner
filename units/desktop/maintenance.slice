@@ -1,0 +1,11 @@
+[Slice]
+# Cache-heavy filesystem walkers and sync jobs (recollindex, backup,
+# rsnapbackup.rb, mynotmuch, psd). Pinned to physical core 0 only: shares
+# with AHCI (IRQ 40) and stays off CPU 6's amdgpu IRQ 84 and off interactive
+# cores 1-5. Old dentry/inode slab charged to background.slice is not
+# migrated automatically; watch memory.events oom_kill under the 3G cap.
+CPUWeight=25
+IOWeight=20
+MemoryHigh=2G
+MemoryMax=3G
+AllowedCPUs=0

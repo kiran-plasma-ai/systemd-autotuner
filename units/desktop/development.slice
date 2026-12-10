@@ -1,0 +1,7 @@
+[Slice]
+# Batch builds: yields to interactive desktop/audio; stays off RT-audio
+# cores 4-5. Removed no-op CPUSchedulingPriority (policy is SCHED_OTHER).
+CPUWeight=150
+IOWeight=50
+MemoryHigh=12G
+AllowedCPUs=0-3 6-9

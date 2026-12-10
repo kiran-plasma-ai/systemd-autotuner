@@ -1,0 +1,7 @@
+[Slice]
+# Interactive web/V8/raster work: above default weight (100) so builds and
+# indexers cannot stall scrolling. Kept off RT-audio cores 4-5 and SMT 10-11.
+CPUWeight=200
+IOWeight=200
+MemoryHigh=10G
+AllowedCPUs=0-3 6-9

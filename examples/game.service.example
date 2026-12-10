@@ -1,0 +1,14 @@
+[Unit]
+Description=Example gamescope game in app-games.slice
+After=network-online.target
+Wants=network-online.target gaming-start.target
+
+[Service]
+ExecStart=gamescope -f -- %h/Games/your-game/binary
+Slice=app-games.slice
+# Works under CFS (requires RLIMIT_NICE, default on most desktops). Negative
+# OOMScoreAdjust= is omitted: user systemd lacks CAP_SYS_RESOURCE and ignores it.
+Nice=-10
+
+[Install]
+WantedBy=default.target

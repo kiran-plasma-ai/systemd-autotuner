@@ -1,0 +1,6 @@
+[Slice]
+# Interactive shells and terminal emulators (e.g. Ghostty).
+CPUWeight=250
+IOWeight=200
+MemoryHigh=3G
+AllowedCPUs=0-3 6-9

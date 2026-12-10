@@ -1,0 +1,14 @@
+[Unit]
+Description=Signal the LLM user to free GPU and RAM while gaming
+PartOf=gaming-start.target
+Conflicts=gaming-stop.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Default flag lives in the desktop user's home; override with a drop-in
+# or let scripts/install.sh desktop write the shared path. The agent user's
+# llm-gaming-guard.path must point at the same file.
+Environment=GAMING_FLAG_FILE=%h/.local/share/gaming-guard/active
+ExecStart=/bin/sh -c 'd=$(dirname "$GAMING_FLAG_FILE"); mkdir -p "$d" && chmod 2775 "$d" && printf "started\n" > "$GAMING_FLAG_FILE.tmp" && mv "$GAMING_FLAG_FILE.tmp" "$GAMING_FLAG_FILE"'
+ExecStop=/bin/rm -f ${GAMING_FLAG_FILE}

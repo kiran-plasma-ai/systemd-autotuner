@@ -1,0 +1,31 @@
+[Unit]
+Description=Example RustingStrata Vulkan LLM server in ai.slice
+After=network.target
+
+[Service]
+Type=simple
+# Yield GPU compute to the desktop compositor under contention while keeping
+# full throughput on an idle GPU (Vulkan VK_KHR_global_priority).
+Environment=STRATA_VK_PRIORITY=low
+Environment=STRATA_NO_UPDATE_CHECK=1
+ExecStart=%h/src/RustingStrata/target/release/rustingstrata serve \
+    --model %h/models/your-model.gguf \
+    --gpu --backend vulkan \
+    --ctx 131072 \
+    --kv q4 \
+    --chunk 2048 \
+    --vram-margin 1024 \
+    --addr 127.0.0.1:8882
+# Move the process out of app.slice into ai.slice on (re)start.
+Slice=ai.slice
+# [Service]-only directives; silently ignored if placed in [Slice].
+# Positive OOMScoreAdjust works rootless; negative values need CAP_SYS_RESOURCE.
+OOMScoreAdjust=500
+LimitMEMLOCK=infinity
+LimitNOFILE=65536
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

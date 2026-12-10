@@ -1,0 +1,10 @@
+[Slice]
+# Latency-sensitive desktop IPC only: dbus-broker, xdg-desktop-portal*,
+# gnome-keyring-daemon, mako, at-spi. Raised from weight 10 so D-Bus calls
+# do not queue behind CFS work. Indexers and backup scanners moved to
+# maintenance.slice. MemoryHigh stays at 4G until post-migration memory.stat
+# confirms the old 1.84 GiB slab_reclaimable charge has drained (~120 MB RSS).
+CPUWeight=100
+IOWeight=100
+MemoryHigh=4G
+AllowedCPUs=0-3 6-9

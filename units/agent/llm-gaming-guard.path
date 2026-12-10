@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch desktop gaming-start/stop flag via inotify (no polling daemon)
+
+[Path]
+# scripts/install.sh agent substitutes these placeholders with the desktop
+# user's flag path. PathExists fires immediately if a game is already active;
+# PathChanged fires on flag creation, rename, and deletion.
+PathExists=@GAMING_FLAG_FILE@
+PathChanged=@GAMING_FLAG_DIR@/
+Unit=llm-gaming-guard.service
+
+[Install]
+WantedBy=default.target

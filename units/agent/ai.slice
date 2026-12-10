@@ -1,0 +1,14 @@
+[Unit]
+Description=Dedicated slice for local LLM inference servers
+
+[Slice]
+MemoryHigh=24G
+MemoryMax=28G
+CPUWeight=600
+IOWeight=50
+
+# OOMScoreAdjust=, LimitMEMLOCK=, and LimitNOFILE= are [Service]-only
+# directives in systemd 262 (silently ignored in [Slice]). Put them in the
+# member service units instead; see examples/rustingstrata-serve.service.example.
+# ManagedOOMMemoryPressure=kill only acts while system systemd-oomd is active.
+ManagedOOMMemoryPressure=kill

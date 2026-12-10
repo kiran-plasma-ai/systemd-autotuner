@@ -1,0 +1,9 @@
+[Slice]
+# Dedicated slice for ComfyUI / ROCm media generation so a video-model load
+# cannot push the LLM server in ai.slice (MemoryMax=28G) into a cgroup OOM.
+# CPUs 0-3 + SMT 6-9 stay clear of UID 1000's RT-audio cores 4-5.
+CPUWeight=200
+IOWeight=100
+MemoryHigh=12G
+MemoryMax=16G
+AllowedCPUs=0-3 6-9

@@ -1,0 +1,19 @@
+[Unit]
+Description=Example ComfyUI server isolated in ai-media.slice
+After=network.target
+
+[Service]
+Type=simple
+Environment="PATH=%h/comfyui-venv/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/comfyui-venv/bin/python %h/ComfyUI/main.py --listen 127.0.0.1 --port 8188
+WorkingDirectory=%h/ComfyUI
+# Separate slice keeps ROCm model loads from cgroup-OOMing the LLM in ai.slice.
+Slice=ai-media.slice
+OOMScoreAdjust=500
+LimitMEMLOCK=infinity
+LimitNOFILE=65536
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

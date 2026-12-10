@@ -1,0 +1,14 @@
+[Slice]
+# Audio lives alone on physical cores 4-5 (HDMI IRQ 92 -> CPU4, onboard
+# HDA IRQ 93 -> CPU5). SMT siblings 10-11 stay excluded so hyperthread
+# siblings cannot contend with the audio loop. PipeWire promotes its own
+# data-loop thread to RT via rtkit (@audio rtprio 99); CPUSchedulingPolicy=
+# and CPUSchedulingPriority= are [Service]-only keys and are ignored in
+# CPUWeight=1000 covers PipeWire/WirePlumber control threads. MemoryHigh=2G
+# budgets PipeWire + WirePlumber (~22 MB live) plus EasyEffects and its
+# convolution impulse responses (also routed to app-audio.slice).
+CPUWeight=1000
+IOWeight=100
+MemoryLow=256M
+MemoryHigh=2G
+AllowedCPUs=4-5

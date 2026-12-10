@@ -1,0 +1,11 @@
+[Unit]
+Description=Stop/restore local LLM services on gaming-start/stop flag events
+# Activated on demand by llm-gaming-guard.path; do not enable directly.
+# Runs once per flag transition and exits (0 resident processes).
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/llm-gaming-guard.sh
+CPUWeight=100
+IOWeight=100
+TimeoutStartSec=45

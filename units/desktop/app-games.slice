@@ -1,0 +1,16 @@
+[Slice]
+# 4 physical cores + SMT (0-3, 6-9): shares core 0/6 with amdgpu IRQ 84 for
+# GPU completion locality, excludes RT-audio cores 4-5 and SMT 10-11.
+# CFS weight 900 replaces SCHED_FIFO so Nice=-10 in albion.service applies
+# and a spinning game thread cannot hard-stall the kernel.
+# MemoryLow=6G is backed by MemoryLow=8G on parent app.slice. MemoryHigh=16G
+# throttles before global pressure; MemoryMax=20G is the hard cgroup OOM
+# boundary so a leaking game cannot push the 31 GiB host into global OOM.
+# ManagedOOMPreference=avoid is omitted: system systemd-oomd.service is
+# installed but inactive, and negative OOMScoreAdjust= needs CAP_SYS_RESOURCE.
+CPUWeight=900
+IOWeight=1000
+MemoryLow=6G
+MemoryHigh=16G
+MemoryMax=20G
+AllowedCPUs=0-3 6-9

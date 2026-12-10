@@ -1,0 +1,7 @@
+[Slice]
+# Shell, panels, launchers: high latency priority, protected working set.
+CPUWeight=300
+IOWeight=200
+MemoryLow=256M
+MemoryHigh=3G
+AllowedCPUs=0-3 6-9

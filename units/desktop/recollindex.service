@@ -1,0 +1,18 @@
+# Contributed by Frank Dana, licensed as Recoll itself
+[Unit]
+Description=Recoll real-time document indexing
+After=gnome-session-manager.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/recollindex -K -m -D -x -w 30 -c %h/.recoll/
+Restart=on-failure
+RestartSec=60
+# Isolated from dbus-broker/portals in background.slice: dentry/inode slab
+# growth (2.38 GB observed) now hits maintenance.slice's own 2G high / 3G max.
+Slice=maintenance.slice
+
+StandardOutput=null
+
+[Install]
+WantedBy=multi-user.target
