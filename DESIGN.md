@@ -92,8 +92,8 @@ mechanisms cover memory and scheduling:
 
 A user manager owns only its own UID's units. D-Bus policy blocks UID 1000
 from stopping a unit in UID 1003, and Unix signal rules block `kill` across
-UIDs. Giving one user passwordless sudo for `systemctl` would widen trust
-far beyond what a game launcher needs.
+UIDs. Granting one user root-level `systemctl` access would widen trust far
+beyond what a game launcher needs.
 
 Instead, the desktop's `gaming-start.target` and `gaming-stop.target` drive a
 small `Type=oneshot` service (`gaming-llm-guard.service`). That service writes

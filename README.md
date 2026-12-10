@@ -75,7 +75,7 @@ uses group permissions on the flag directory, never world-writable files).
 2. **As the agent user**, point the guard at the desktop user's flag file:
 
    ```sh
-   DESKTOP_HOME=/home/desktopuser
+   DESKTOP_HOME=/path/to/desktop/home
    ./scripts/install.sh agent --flag-file "$DESKTOP_HOME/.local/share/gaming-guard/active" --dry-run
    ./scripts/install.sh agent --flag-file "$DESKTOP_HOME/.local/share/gaming-guard/active"
    ```
